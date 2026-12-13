@@ -1,0 +1,78 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - '**'
+      - '.github/workflows/build-apk-enrai.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Flutter APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Flutter project
+        shell: bash
+        run: |
+          if [ ! -f pubspec.yaml ]; then
+            echo "::error::pubspec.yaml tidak ditemukan di root repository."
+            echo "Upload isi folder project Flutter (yang berisi pubspec.yaml), bukan folder pembungkusnya."
+            exit 1
+          fi
+
+          if [ ! -f lib/main.dart ]; then
+            echo "::error::lib/main.dart tidak ditemukan."
+            exit 1
+          fi
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Show Flutter version
+        run: flutter --version
+
+      - name: Create Android platform if missing
+        shell: bash
+        run: |
+          if [ ! -d android ]; then
+            flutter create --platforms=android .
+          fi
+
+      - name: Get Flutter dependencies
+        run: flutter pub get
+
+      - name: Check Dart code
+        run: flutter analyze --no-pub
+        continue-on-error: true
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AI-APK-Builder-release
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
